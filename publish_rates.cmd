@@ -83,7 +83,7 @@ REM Runs after the new file is copied and before git add / commit / push.
 REM A failure puts rates.json.gz back and does not upload.
 echo.
 echo [4/5] Checking the new rates against the last published file...
-python "%PUBLISH%\scripts\check_rates.py" --candidate "%PUBLISH%\rates.json.gz"
+python "%PUBLISH%\scripts\check_rates.py" --candidate "%PUBLISH%\rates.json.gz" --baseline-ref "@{u}"
 if errorlevel 1 (
   git -C "%PUBLISH%" checkout -- rates.json.gz
   echo.
@@ -111,15 +111,27 @@ if errorlevel 1 (
 )
 git -C "%PUBLISH%" diff --cached --quiet
 if not errorlevel 1 (
-  echo.
-  echo  rates.json.gz is identical to what is already live - nothing to upload.
-  echo  ^(Did you drop in the NEW Excel files first?^)
-  echo.
-  pause
-  exit /b 0
+  git -C "%PUBLISH%" merge-base --is-ancestor HEAD "@{u}" >nul 2>&1
+  if not errorlevel 1 (
+    echo.
+    echo  rates.json.gz is identical to what is already live - nothing to upload.
+    echo  ^(Did you drop in the NEW Excel files first?^)
+    echo.
+    pause
+    exit /b 0
+  )
+  echo  Retrying upload of previously committed rates...
+) else (
+  git -C "%PUBLISH%" commit -m "Update rates.json.gz %DATE% %TIME%" --quiet
+  if errorlevel 1 (
+    echo.
+    echo  *** COMMIT FAILED - see the error above. Nothing was uploaded. ***
+    echo.
+    pause
+    exit /b 1
+  )
 )
 
-git -C "%PUBLISH%" commit -m "Update rates.json.gz %DATE% %TIME%" --quiet
 git -C "%PUBLISH%" push
 if errorlevel 1 (
   echo.

@@ -221,6 +221,13 @@ def is_blank(value) -> bool:
     return value is None or (isinstance(value, str) and value.strip() == "")
 
 
+def has_city_state(value) -> bool:
+    if is_blank(value):
+        return False
+    parts = [part.strip() for part in str(value).split(",")]
+    return len(parts) >= 2 and bool(parts[0]) and bool(parts[1])
+
+
 def positive(value) -> bool:
     if is_blank(value):
         return False
@@ -276,8 +283,9 @@ def column_problems(rows: list, columns: dict, rules: dict, table: str) -> list[
     allowed_modes = {str(m).upper() for m in rules.get("allowed_modes") or []}
     allowed_uom = {str(m).upper() for m in rules.get("allowed_uom") or []}
     require_nonblank = list(rules.get("require_nonblank") or [])
+    require_city_state = list(rules.get("require_city_state") or [])
     require_one_positive = list(rules.get("require_one_positive") or [])
-    for name in require_nonblank + require_one_positive + ["mode", "uom"]:
+    for name in require_nonblank + require_city_state + require_one_positive + ["mode", "uom"]:
         if name not in columns:
             return [f"{table}: column {name} is not in the columns map."]
     for index, row in enumerate(rows):
@@ -301,6 +309,12 @@ def column_problems(rows: list, columns: dict, rules: dict, table: str) -> list[
         for name in require_nonblank:
             if is_blank(cell(row, columns, name)):
                 found.append(f"{table} row {index}: {name} is blank.")
+        for name in require_city_state:
+            val = cell(row, columns, name)
+            if is_blank(val) and name in require_nonblank:
+                continue
+            if not has_city_state(val):
+                found.append(f"{table} row {index}: {name} {val!r} must contain 'CITY,ST'.")
         if require_one_positive and not any(positive(cell(row, columns, name)) for name in require_one_positive):
             joined = " or ".join(require_one_positive)
             found.append(f"{table} row {index}: {joined} is missing or not a positive number.")
