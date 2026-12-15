@@ -1,0 +1,50 @@
+name: Check rates
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  check-rates:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Resolve last published rates
+        id: baseline
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [ "${{ github.event_name }}" = "pull_request" ]; then
+            # pull_request checkouts are the merge commit; the first parent is the base branch.
+            if git rev-parse --verify --quiet HEAD^2 >/dev/null; then
+              ref="HEAD^1"
+            else
+              git fetch --no-tags origin "${{ github.base_ref }}"
+              ref="$(git merge-base HEAD "origin/${{ github.base_ref }}")"
+            fi
+          else
+            before="${{ github.event.before }}"
+            zero="0000000000000000000000000000000000000000"
+            if [ -n "$before" ] && [ "$before" != "$zero" ] && git cat-file -e "${before}^{commit}" 2>/dev/null; then
+              ref="$before"
+            else
+              ref="HEAD^"
+            fi
+          fi
+          echo "ref=$ref" >> "$GITHUB_OUTPUT"
+          echo "Comparing rates.json.gz to $ref"
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Check rates against the last published file
+        run: python scripts/check_rates.py --baseline-ref "${{ steps.baseline.outputs.ref }}"

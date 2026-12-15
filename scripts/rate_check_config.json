@@ -1,0 +1,53 @@
+{
+  "notes": "Knobs for scripts/check_rates.py. A publish fails when a series drops by more than max_drop_pct versus the last published rates.json.gz, when a required field is missing or blank, or when a golden lane's cheapest flat moves by more than golden_tolerance_pct. About 170,000 rail rows means 0.15% is roughly 250 rows (the 2026-11-14 deletion was 327 rail rows). About 30,000 truck rows means 1% is roughly 300 rows. Golden lane prices are in golden_lanes.json.",
+  "max_drop_pct": {
+    "TRUCK": 1.0,
+    "RAIL": 0.15,
+    "CUSTOMER": 5.0,
+    "ECA": 1.0
+  },
+  "golden_lanes": "golden_lanes.json",
+  "golden_tolerance_pct": 5.0,
+  "columns": {
+    "mode": 0,
+    "uom": 1,
+    "rate": 2,
+    "flat": 3,
+    "currency": 4,
+    "minCharge": 5,
+    "bandMin": 6,
+    "bandMax": 7,
+    "equip": 8,
+    "origLoc": 9,
+    "origStateField": 10,
+    "origCountry": 11,
+    "destLoc": 12,
+    "destStateField": 13,
+    "destPostal": 14,
+    "destCountry": 15,
+    "customer": 18
+  },
+  "rate_tables": {
+    "rates": {
+      "min_columns": 16,
+      "allowed_modes": ["TRUCK", "RAIL"],
+      "allowed_uom": ["MI", "FC"],
+      "require_nonblank": ["mode", "uom", "currency", "equip"],
+      "require_one_positive": ["rate", "flat"]
+    },
+    "customer_rates": {
+      "min_columns": 16,
+      "allowed_modes": ["TRUCK", "RAIL"],
+      "allowed_uom": ["MI", "FC"],
+      "require_nonblank": ["mode", "uom", "currency", "equip"],
+      "require_one_positive": ["rate", "flat"]
+    },
+    "eca_rates": {
+      "min_columns": 13,
+      "allowed_modes": ["RAIL"],
+      "allowed_uom": ["MI", "FC"],
+      "require_nonblank": ["mode", "uom", "currency"],
+      "require_one_positive": ["flat"]
+    }
+  }
+}

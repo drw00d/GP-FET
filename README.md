@@ -61,3 +61,35 @@ Handles both long-form codes (`60BX000HV`, `73RF000HH`) and short-form codes
 Drop the two Excel files alongside `build_rates.py` and run it. The script
 forward-fills banded rate continuation rows, normalizes location strings, and
 writes `rates.json`.
+
+## Checking rates before publish
+
+`scripts/check_rates.py` compares a new `rates.json.gz` with the last published
+file. It fails if a mode's row count drops too far, if a required column is
+missing or blank, or if a golden lane's cheapest flat moves too far.
+`publish_rates.cmd` runs that check after the new file is copied in and before
+`git push`. A failure restores `rates.json.gz` and does not upload. GitHub
+Actions runs the same check on every push and pull request.
+
+From this repo:
+
+```
+python scripts/check_rates.py
+```
+
+Thresholds are in `scripts/rate_check_config.json`.
+
+- `max_drop_pct` is how far TRUCK, RAIL, CUSTOMER, and ECA row counts may fall
+  versus the last published file. 0.15% of the rail file is about 250 rows.
+- `golden_tolerance_pct` is how far a golden lane may move. The lanes and their
+  expected flats are in `scripts/golden_lanes.json`.
+
+To accept a real price change, set that lane's `expected_flat` to the new
+cheapest flat (same origin, destination, equipment, customer, and currency) and
+commit `scripts/golden_lanes.json` with the rate file. The publish script stages
+that file and `scripts/rate_check_config.json` along with `rates.json.gz`.
+
+The work PC runs `publish_rates.cmd` from the FREIGHT TOOL folder and publishes
+the clone at `%USERPROFILE%\GP-FET-publish`. Keep the PC copy in step with the
+one in this repo. If that copy has newer steps, leave them, and keep the
+`RATE CHECK` block so it still runs before the push.
