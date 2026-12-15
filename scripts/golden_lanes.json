@@ -1,0 +1,93 @@
+{
+  "notes": "Cheapest flat charge on lanes that should stay put. check_rates.py fails when the cheapest matching row moves by more than golden_tolerance_pct in rate_check_config.json (a lane may set its own tolerance_pct). Blank customer matches rows with no customer. To accept a real change, set expected_flat to the new cheapest flat and commit this file with the rate update.",
+  "lanes": [
+    {
+      "name": "Gurdon AR to Conroe TX boxcar",
+      "mode": "RAIL",
+      "origin": "GURDON,AR,US",
+      "destination": "CONROE,TX,US",
+      "equip": "60BX000HV",
+      "customer": "",
+      "currency": "USD",
+      "expected_flat": 11701.61,
+      "note": "Single published 60BX000HV row. PR #4 restored a deleted cheaper row on this lane after the quote jumped."
+    },
+    {
+      "name": "Alcolu SC to Pompano Beach FL boxcar",
+      "mode": "RAIL",
+      "origin": "ALCOLU,SC,US",
+      "destination": "POMPANO BEACH,FL,US",
+      "equip": "60BX000HV",
+      "customer": "",
+      "currency": "USD",
+      "expected_flat": 8413.0,
+      "note": "Southeast boxcar lane."
+    },
+    {
+      "name": "Hosford FL to Kent WA centerbeam",
+      "mode": "RAIL",
+      "origin": "HOSFORD,FL,US",
+      "destination": "KENT,WA,US",
+      "equip": "73RF000",
+      "customer": "",
+      "currency": "USD",
+      "expected_flat": 16065.21,
+      "note": "Long-haul centerbeam. Several rows share the lane; the quote is the cheapest flat."
+    },
+    {
+      "name": "Camden TX to Alvin TX centerbeam",
+      "mode": "RAIL",
+      "origin": "CAMDEN,TX,US",
+      "destination": "ALVIN,TX,US",
+      "equip": "73RF000",
+      "customer": "",
+      "currency": "USD",
+      "expected_flat": 8403.25,
+      "note": "Short-haul centerbeam."
+    },
+    {
+      "name": "Fordyce AR to Decatur TX truck",
+      "mode": "TRUCK",
+      "origin": "FORDYCE,AR,US",
+      "destination": "DECATUR,TX,US",
+      "equip": "48FT000",
+      "customer": "",
+      "currency": "USD",
+      "expected_flat": 1294.92,
+      "note": "Standard US van lane."
+    },
+    {
+      "name": "Earlton ON to Altamont NY truck",
+      "mode": "TRUCK",
+      "origin": "EARLTON,ON,CA",
+      "destination": "ALTAMONT,NY,US",
+      "equip": "48FT000",
+      "customer": "",
+      "currency": "CAD",
+      "expected_flat": 2143.36,
+      "note": "Cross-border truck lane priced in CAD."
+    },
+    {
+      "name": "Alcolu SC to Beaumont CA Lowe's truck",
+      "mode": "TRUCK",
+      "origin": "ALCOLU,SC,US",
+      "destination": "BEAUMONT,CA,US",
+      "equip": "48FT000",
+      "customer": "LOWES",
+      "currency": "USD",
+      "expected_flat": 12291.03,
+      "note": "Customer-specific truck rate."
+    },
+    {
+      "name": "Earlton ON to 100 Mile House BC B-train",
+      "mode": "TRUCK",
+      "origin": "EARLTON,ON,CA",
+      "destination": "100 MILE HOUSE,BC,CA",
+      "equip": "58FT000BT",
+      "customer": "",
+      "currency": "CAD",
+      "expected_flat": 23360.45,
+      "note": "Intra-Canada B-train lane."
+    }
+  ]
+}
