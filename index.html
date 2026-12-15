@@ -2777,7 +2777,11 @@ function findRate(originFac, destCity, destState, destZip, miles){
 // per-mile row with no minimum at $0, so findRate dropped it and a short-haul
 // flat could win. Rail still sees the original miles.
 const milesForMatch = (isTLMode(SELECTED_MODE) && miles == null) ? TRUCK_MILES_ESTIMATE : miles;
-let best=null, bestScore=-1, bestPriority=999, bestPrice=Infinity;
+let best=null, bestScore=-1, bestPriority=999, bestPrice=Infinity, bestZipRank=1;
+// Intermodal only (Matt, 2026-12-15 "zip rate wins"): when a destination ZIP is entered and a ZIP-specific
+// record matches it at the best geographic score, that record beats a cheaper city-level record.
+// Truck matching is unchanged. Without a ZIP the rank is the same for every row, so nothing changes.
+const imZipPref = SELECTED_MODE === "INTERMODAL" && !!destZip;
 for(const r of RATES){
 if(r.mode !== SELECTED_MODE) continue;
 if(!customerMatches(r)) continue;
@@ -2807,11 +2811,16 @@ priority = truckEquipPriority(r.equip);
 }
 // Compare price as a load linehaul so per-mile and flat rows tie-break fairly
 const price = isTLMode(r.mode) ? truckTiePrice(r, milesForMatch) : (Number(r.flat)||Infinity);
+// Only a full ZIP record (5-digit US / 6-char Canadian) that equals the entered ZIP counts as ZIP-specific.
+// (scoreRate also lets a 5-digit record match any ZIP with the same first 3 digits; that loose hit keeps its old rank.)
+const zipRank = (imZipPref && r.destPostal && !r.destLoc && nc(r.destPostal).replace(/[^0-9A-Z]/g,"").length >= 5 && nc(r.destPostal).replace(/[^0-9A-Z]/g,"") === destZip.replace(/[^0-9A-Z]/g,"")) ? 0 : 1;
 if(
 scored > bestScore ||
-(scored === bestScore && priority < bestPriority) ||
-(scored === bestScore && priority === bestPriority && price < bestPrice)
+(scored === bestScore && zipRank < bestZipRank) ||
+(scored === bestScore && zipRank === bestZipRank && priority < bestPriority) ||
+(scored === bestScore && zipRank === bestZipRank && priority === bestPriority && price < bestPrice)
 ){
+bestZipRank = zipRank;
 bestScore = scored;
 bestPriority = priority;
 bestPrice = price;
