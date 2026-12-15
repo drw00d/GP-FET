@@ -47,6 +47,13 @@ Total: 164,571 rate rows in `rates.json` (~16 MB).
    - City+state exact match = 3, state-only = 2, blank/wildcard = 1.
 4. Drop rows whose mileage band doesn't include the calculated trip miles.
 5. Tiebreak by equipment priority (60BX000HV > 60BX000 > 50BX000, etc.).
+6. **ZIP beats city (Truck and Intermodal, since 2026-12-15).** When a destination ZIP is entered and a
+   ZIP-specific record (full 5-digit US ZIP or 6-character Canadian postal code, with no city) equals that ZIP
+   exactly, that record wins over a city-level record at the same geographic score, even if the city rate is
+   cheaper. A 3-digit ZIP-prefix record is a catch-all and keeps its old rank; a 5-digit record that only shares
+   the first 3 digits with the entered ZIP does not count as exact. With no ZIP entered, behaviour is unchanged.
+   Rail is not affected. B-Train rows carry both a city and a postal code and are matched by city, so the rule
+   does not change B-Train quotes.
 
 ## Rail equipment grouping
 
@@ -72,7 +79,12 @@ equipment 53CN000 (53' domestic container) and 40CN000HV (40' container, Savanna
   Google miles, catch-all $/mi with minimum). The origin list is every origin with its own container lane plus every
   US mill covered by a state-level or US-wide container catch-all. The selected mill is kept when switching
   Truck / Rail / Intermodal (same alias map).
-- **Fuel:** same DOE per-mile truck fuel as Truck ($/mi x Google miles); the % Adjustment applies to linehaul only.
+- **Fuel:** intermodal fuel = truck DOE fuel $/mi x `im_fuel_ratio` (0.667), rounded to the cent, x Google
+  miles. At DOE $5.015 that is $0.63 x 0.667 = **$0.42/mi** (was the truck $0.63/mi before 2026-12-15). The ratio is
+  stored in `fuel_doe.json` and copied into the `fsc` block of rates.json (`fsc.im_fuel_ratio`, plus
+  `fsc.im_fuel_per_mile` for reference) by `fuel_doe.py` and `build_rates.py`, so the weekly DOE refresh moves
+  it automatically. If the ratio is missing from rates.json the tool uses 0.667. The result note shows the IM fuel
+  rate and the math. The % Adjustment applies to linehaul only.
   The MRSX container rates carry no fuel, and Lowe's actual IM history shows fuel billed on top (avg $0.36-$0.39/mi).
   Drayage and accessorials are NOT in the total. A static benchmark note (Lowe's IM loads, Apr-Nov 2026, from
   `Lowes DC Analysis\Lowes_IM_Historical_Cost_11-09-26.xlsx`) shows avg linehaul / fuel / drayage-accessorials /
