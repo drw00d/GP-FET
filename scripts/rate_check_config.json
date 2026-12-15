@@ -25,7 +25,8 @@
     "destStateField": 13,
     "destPostal": 14,
     "destCountry": 15,
-    "customer": 18
+    "customer": 18,
+    "name": 18
   },
   "rate_tables": {
     "rates": {
@@ -43,10 +44,11 @@
       "require_one_positive": ["rate", "flat"]
     },
     "eca_rates": {
-      "min_columns": 13,
+      "min_columns": 19,
       "allowed_modes": ["RAIL"],
       "allowed_uom": ["MI", "FC"],
-      "require_nonblank": ["mode", "uom", "currency"],
+      "require_nonblank": ["mode", "uom", "currency", "origLoc", "destLoc", "name"],
+      "require_city_state": ["origLoc", "destLoc"],
       "require_one_positive": ["flat"]
     }
   }
