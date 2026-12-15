@@ -29,6 +29,7 @@ CANDIDATE_NAME = "rates.json.gz"
 SERIES = (
     ("TRUCK", "rates", "TRUCK"),
     ("RAIL", "rates", "RAIL"),
+    ("INTERMODAL", "rates", "INTERMODAL"),
     ("CUSTOMER", "customer_rates", None),
     ("ECA", "eca_rates", None),
 )

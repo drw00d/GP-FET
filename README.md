@@ -1,6 +1,6 @@
 # GP-FET — Freight Estimate Tool
 
-Web-based freight rate estimator for GP. Looks up truck and rail rates by origin
+Web-based freight rate estimator for GP. Looks up truck, rail and intermodal (container) rates by origin
 facility and destination, with Google Maps mileage and a % adjustment slider.
 
 ## Files
@@ -31,7 +31,7 @@ Total: 164,571 rate rows in `rates.json` (~16 MB).
 }
 ```
 
-- `mode`: `"TRUCK"` or `"RAIL"`
+- `mode`: `"TRUCK"`, `"RAIL"` or `"INTERMODAL"` (53CN000 / 40CN000HV container rows)
 - `uom`: `"MI"` (per-mile) or `"FC"` (flat charge)
 - `rate`: per-mile rate (when uom = MI)
 - `flat`: flat charge per load (when uom = FC) — for rail this is the Grand Total
@@ -41,7 +41,7 @@ Total: 164,571 rate rows in `rates.json` (~16 MB).
 
 ## Rate matching logic
 
-1. Filter by selected mode (TRUCK/RAIL).
+1. Filter by selected mode (TRUCK/RAIL/INTERMODAL; intermodal prices like a truck).
 2. For RAIL, optionally filter by equipment group (Boxcar/Centerbeam/All/Compare).
 3. Score each rate row 0–33: origin match (×10) + destination match (×1).
    - City+state exact match = 3, state-only = 2, blank/wildcard = 1.
@@ -55,6 +55,32 @@ Handles both long-form codes (`60BX000HV`, `73RF000HH`) and short-form codes
 
 - **BOXCAR**: codes containing `BX`/`CH`, or starting with `B`/`H` followed by digits
 - **CENTERBEAM**: codes containing `RF`/`BF`, or starting with `C`/`F`/`HF` followed by digits
+
+## Intermodal mode (53' / 40' container)
+
+Third mode button next to Truck and Rail (added 2026-12-15). Source: container rates in the DA "MRSX" export,
+equipment 53CN000 (53' domestic container) and 40CN000HV (40' container, Savannah drayage).
+
+- **build_fr00.py** passes the literal MRSX codes 53CN000 / 40CN000HV straight through (they are not in the
+  Equipment Conversion Table, so they used to be dropped and only the older DC53 copies reached FR00). A literal
+  53CN000 row wins over a legacy DC53 row on the same lane, and intermodal keeps its real MINIMUM CHARGE on 401+
+  mile bands (truck zeroes it).
+- **build_rates.py** tags every row whose equipment matches `^\d\dCN\d{3}` as mode `"INTERMODAL"`. The rows move
+  out of TRUCK, they do not disappear (total rows = truck + intermodal + rail + B-Train). The build prints the
+  intermodal row count and origins; `raven_gap_report.py` still counts only TRUCK origins.
+- **index.html** matches intermodal rows with the same logic as Truck (origin/destination score, mileage band,
+  Google miles, catch-all $/mi with minimum). The origin list is every origin with its own container lane plus every
+  US mill covered by a state-level or US-wide container catch-all. The selected mill is kept when switching
+  Truck / Rail / Intermodal (same alias map).
+- **Fuel:** same DOE per-mile truck fuel as Truck ($/mi x Google miles); the % Adjustment applies to linehaul only.
+  The MRSX container rates carry no fuel, and Lowe's actual IM history shows fuel billed on top (avg $0.36-$0.39/mi).
+  Drayage and accessorials are NOT in the total. A static benchmark note (Lowe's IM loads, Apr-Nov 2026, from
+  `Lowes DC Analysis\Lowes_IM_Historical_Cost_11-09-26.xlsx`) shows avg linehaul / fuel / drayage-accessorials /
+  all-in on 8 lanes (Camden, Corrigan, Gurdon, Madison to Beaumont and Stockton CA). Update `IM_BENCH` in
+  index.html to refresh it.
+- No intermodal rate shows "No intermodal rate for this lane". $/MSF is hidden in this mode (container loads are not
+  in the truck loading tables). No competitor (ECA) estimate is shown for intermodal.
+- The publish rate check also watches the INTERMODAL series (max drop 25%) and three golden intermodal lanes.
 
 ## Regenerating rates.json
 
@@ -79,7 +105,7 @@ python scripts/check_rates.py
 
 Thresholds are in `scripts/rate_check_config.json`.
 
-- `max_drop_pct` is how far TRUCK, RAIL, CUSTOMER, and ECA row counts may fall
+- `max_drop_pct` is how far TRUCK, RAIL, INTERMODAL, CUSTOMER, and ECA row counts may fall
   versus the last published file. 0.15% of the rail file is about 250 rows.
 - `golden_tolerance_pct` is how far a golden lane may move. The lanes and their
   expected flats are in `scripts/golden_lanes.json`.

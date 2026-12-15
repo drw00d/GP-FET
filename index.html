@@ -342,6 +342,23 @@ let currentMatch = null;
 let currentCompareMatches = null;
 let SELECTED_CUSTOMER = "";
 let SELECTED_MODE = "TRUCK";
+// Intermodal (53' / 40' container, equipment 53CN000 / 40CN000HV) reuses the truck matching, mileage and
+// DOE fuel; only the rows differ (rates.json mode "INTERMODAL"). isTLMode = "prices like a truck".
+const isTLMode = (m) => m === "TRUCK" || m === "INTERMODAL";
+// Benchmark = Lowe's actual intermodal loads (Mode Transportation / MXDN), Apr-Nov 2026, from
+// Lowes DC Analysis\Lowes_IM_Historical_Cost_11-09-26.xlsx (Lane_Summary). Static, shown as a note only.
+// key "ORIGIN CITY,ST|DEST CITY,ST" -> [loads, avg linehaul, avg fuel, avg accessorials/drayage, avg all-in, min all-in, max all-in, avg miles]
+const IM_BENCH_SRC = "Lowe's actual IM loads (Mode Transportation), Apr\u2013Nov 2026";
+const IM_BENCH = {
+"CAMDEN,TX|BEAUMONT,CA":[31,2568.24,581.65,386.34,3505.01,2568.24,4402.39,1476],
+"CAMDEN,TX|STOCKTON,CA":[17,2695.00,641.56,58.24,3394.79,3263.49,3681.88,1873],
+"CORRIGAN,TX|BEAUMONT,CA":[37,2558.00,571.22,514.19,3520.64,2558.00,4588.50,1464],
+"CORRIGAN,TX|STOCKTON,CA":[5,2695.00,654.11,0,3349.11,3311.49,3427.00,1861],
+"GURDON,AR|BEAUMONT,CA":[5,3200.00,528.73,673.03,4401.76,3888.64,4642.23,1545],
+"GURDON,AR|STOCKTON,CA":[4,3350.00,671.12,0,4021.12,3911.06,4068.33,1874],
+"MADISON,GA|BEAUMONT,CA":[13,2985.00,767.98,121.67,3860.02,3603.13,4588.91,2158],
+"MADISON,GA|STOCKTON,CA":[8,2725.00,840.10,0,3565.10,3462.60,3745.00,2483]
+};
 const SELECTED_RAIL_EQ = "COMPARE";  // rail always compares the mill's equipment (Boxcar / Centerbeam / Flatcar; see RAIL_MILL_RULE)
 let SELECTED_TRUCK_EQ = "STANDARD";  // STANDARD (dry van etc.) | BTRAIN
 let BTRAIN_ORIGINS = new Set();  // truck origins that actually have B-Train rates (Englehart / Earlton)
@@ -456,7 +473,7 @@ return _gmapsPromise;
 function normRow(r){
 if(!Array.isArray(r)) return null;
 const first = (r[0]||"").toString().toUpperCase();
-const isNew = (first === "TRUCK" || first === "RAIL");
+const isNew = (first === "TRUCK" || first === "RAIL" || first === "INTERMODAL");
 if(isNew){
 return {
 mode: first,
@@ -547,11 +564,13 @@ buildBusinessFilterOptions();
 const btrainCount = RATES.filter(r=>r.mode==="TRUCK" && isBTrainEquip(r.equip)).length;
 const truckCount = RATES.filter(r=>r.mode==="TRUCK").length - btrainCount;
 const railCount = RATES.filter(r=>r.mode==="RAIL").length;
+const imCount = RATES.filter(r=>r.mode==="INTERMODAL").length;
 const ecaLaneCount = Object.keys(ECA_RATE_INDEX).length;
 document.getElementById("dataStatus").textContent =
 RATES.length.toLocaleString()+" rates loaded (" +
 truckCount.toLocaleString() + " truck, " +
 railCount.toLocaleString() + " rail, " +
+imCount.toLocaleString() + " intermodal, " +
 btrainCount.toLocaleString() + " B-Train" +
 (ecaLaneCount ? ", " + ecaLaneCount.toLocaleString() + " ECA lanes" : "") + ")";
 loadGoogleMapsJS().then(()=>initDestinationAutocomplete()).catch(()=>{});
@@ -580,6 +599,7 @@ document.getElementById("appContainer").innerHTML = `
 <div class="seg">
 <button id="modeTruck" class="${SELECTED_MODE==="TRUCK"?"active":""}" onclick="setMode('TRUCK')">🚚 Truck</button>
 <button id="modeRail" class="${SELECTED_MODE==="RAIL"?"active":""}" onclick="setMode('RAIL')">🚂 Rail</button>
+<button id="modeIM" class="${SELECTED_MODE==="INTERMODAL"?"active":""}" onclick="setMode('INTERMODAL')" title="53' / 40' container (equipment 53CN000 / 40CN000HV)">📦 Intermodal</button>
 </div>
 </div>
 <div class="field fg-cust">
@@ -928,6 +948,7 @@ SELECTED_MODE = mode;
 if(mode !== "TRUCK") SELECTED_TRUCK_EQ = "STANDARD";
 document.getElementById("modeTruck")?.classList.toggle("active", mode==="TRUCK");
 document.getElementById("modeRail")?.classList.toggle("active", mode==="RAIL");
+document.getElementById("modeIM")?.classList.toggle("active", mode==="INTERMODAL");
 refreshOriginOptions();
 // Keep the same origin mill across the switch when the new mode has it.
 if(originSel && prevOrigin){
@@ -1082,7 +1103,32 @@ updateOriginBadge();
 refreshRailRouteOptions();
 }
 
+// Intermodal origins: every mill with its own container lane, plus every US truck mill covered by a
+// state-level or US-wide container catch-all (MRSX "USA to USA 53CN000", "TX to CA 53CN000", ...).
+let _IM_ORIGINS = null, _IM_ORIGINS_N = -1;
+function getIMOrigins(){
+if(_IM_ORIGINS && _IM_ORIGINS_N === RATES.length) return _IM_ORIGINS;
+const set = new Set(), states = new Set();
+let anyUS = false;
+for(const r of RATES){
+if(r.mode !== "INTERMODAL") continue;
+if(r.origLoc) set.add(r.origLoc);
+else if(r.origStateField) states.add((r.origStateField.split(",")[0]||"").trim().toUpperCase());
+else if(String(r.origCountry||"").toUpperCase() === "US") anyUS = true;
+}
+if(anyUS || states.size){
+for(const r of RATES){
+if(r.mode !== "TRUCK" || !r.origLoc) continue;
+const p = r.origLoc.split(",");
+if((p[2]||"").trim().toUpperCase() !== "US") continue;
+if(anyUS || states.has((p[1]||"").trim().toUpperCase())) set.add(r.origLoc);
+}
+}
+_IM_ORIGINS = Array.from(set).sort(); _IM_ORIGINS_N = RATES.length;
+return _IM_ORIGINS;
+}
 function getOriginsForMode(mode){
+if(mode === "INTERMODAL") return getIMOrigins();
 const set = new Set();
 for(const r of RATES){
 if(r.mode !== mode) continue;
@@ -1094,6 +1140,7 @@ return Array.from(set).sort();
 // True when a truck row belongs to the currently-selected truck equipment.
 // STANDARD excludes B-Train; BTRAIN includes only B-Train.
 function truckEquipMatches(r){
+if(SELECTED_MODE === "INTERMODAL") return true;   // intermodal rows are all container equipment
 const bt = isBTrainEquip(r.equip);
 return SELECTED_TRUCK_EQ === "BTRAIN" ? bt : !bt;
 }
@@ -2344,6 +2391,11 @@ return lh > 0 ? lh : Infinity;
 // Any other code is 5. 53TF102 (10) and 53CN000 (11) rank last, so a cheaper
 // 53' cannot beat 48FT000 or an unspecified code when the match score is tied.
 // A 53' row is still used when it is the only equipment that matches.
+// Intermodal tie-break: the 53' container first, then the 40'.
+function imEquipPriority(code){
+const c = (code || "").toString().trim().toUpperCase();
+return c === "53CN000" ? 0 : (c === "40CN000HV" || c === "40CN000") ? 1 : 5;
+}
 function truckEquipPriority(code){
 const c = (code || "").toString().trim().toUpperCase();
 if(c === "48FT000") return 0;
@@ -2358,7 +2410,7 @@ return 5;
 // miles is missing, that is TRUCK_MILES_ESTIMATE. Fuel stays on real miles only,
 // because the quote's total excludes fuel when miles is missing.
 function _gpLinehaulMiles(match, miles){
-return (match && match.mode === "TRUCK" && miles == null) ? TRUCK_MILES_ESTIMATE : miles;
+return (match && isTLMode(match.mode) && miles == null) ? TRUCK_MILES_ESTIMATE : miles;
 }
 function _gpTotalForCompare(match, miles){
 const m = (miles != null) ? miles : 0;
@@ -2724,7 +2776,7 @@ function findRate(originFac, destCity, destState, destZip, miles){
 // Google miles is missing. Null miles used to accept every band and price a
 // per-mile row with no minimum at $0, so findRate dropped it and a short-haul
 // flat could win. Rail still sees the original miles.
-const milesForMatch = (SELECTED_MODE === "TRUCK" && miles == null) ? TRUCK_MILES_ESTIMATE : miles;
+const milesForMatch = (isTLMode(SELECTED_MODE) && miles == null) ? TRUCK_MILES_ESTIMATE : miles;
 let best=null, bestScore=-1, bestPriority=999, bestPrice=Infinity;
 for(const r of RATES){
 if(r.mode !== SELECTED_MODE) continue;
@@ -2733,7 +2785,7 @@ if(SELECTED_MODE==="RAIL" && SELECTED_RAIL_EQ!=="ALL" && SELECTED_RAIL_EQ!=="COM
 const grp = railEquipGroup(r.equip);
 if(grp !== SELECTED_RAIL_EQ) continue;
 }
-if(SELECTED_MODE==="TRUCK" && !truckEquipMatches(r)) continue;
+if(isTLMode(SELECTED_MODE) && !truckEquipMatches(r)) continue;
 if(SELECTED_MODE==="RAIL" && !railLaneGroups(originFac, destCity, destState, destZip).groups.includes(railEquipGroup(r.equip))) continue;
 const scored = scoreRate(r, originFac, destCity, destState, destZip);
 if(scored < 0) continue;
@@ -2741,10 +2793,12 @@ if(!rateMatchesBand(r, milesForMatch)) continue;
 // Drop a truck row that is still $0 linehaul (blank flat, or a per-mile RATE
 // that prices to nothing at milesForMatch). A short-haul flat whose band
 // covers those miles stays.
-if(SELECTED_MODE==="TRUCK" && truckLinehaul(r, milesForMatch) <= 0) continue;
+if(isTLMode(SELECTED_MODE) && truckLinehaul(r, milesForMatch) <= 0) continue;
 let priority = 0;
 if(SELECTED_MODE === "RAIL"){
 priority = railGroupPriority(railEquipGroup(r.equip), r.equip);
+}else if(SELECTED_MODE === "INTERMODAL"){
+priority = imEquipPriority(r.equip);
 }else if(SELECTED_MODE === "TRUCK"){
 // Same geographic score: lower truckEquipPriority wins, then cheaper load
 // linehaul. 48FT000 beats the other truck codes on that tie, including a
@@ -2752,7 +2806,7 @@ priority = railGroupPriority(railEquipGroup(r.equip), r.equip);
 priority = truckEquipPriority(r.equip);
 }
 // Compare price as a load linehaul so per-mile and flat rows tie-break fairly
-const price = (r.mode === "TRUCK") ? truckTiePrice(r, milesForMatch) : (Number(r.flat)||Infinity);
+const price = isTLMode(r.mode) ? truckTiePrice(r, milesForMatch) : (Number(r.flat)||Infinity);
 if(
 scored > bestScore ||
 (scored === bestScore && priority < bestPriority) ||
@@ -2851,6 +2905,34 @@ destScore=1;
 return origScore*10 + destScore;
 }
 
+// Intermodal result notes: how the rate was built, the fuel assumption, and (when the lane is one of the
+// Lowe's lanes) the actual IM history as a benchmark.
+function imNoteHTML(match, miles, fuelPerMile, fuelMiles, currency){
+const q = window._lastQuery || {};
+const oKey = String(q.originFac||"").split(",").slice(0,2).map(x=>x.trim().toUpperCase()).join(",");
+const dKey = [q.destCity, q.destState].map(x=>String(x||"").trim().toUpperCase()).join(",");
+const lane = !!match.origLoc && !!(match.destLoc || match.destPostal);
+const perMi = truckHasPerMileRate(match);
+const minC = Number(match.minCharge) || 0;
+const lhRaw = perMi ? (Number(match.rate)||0) * ((miles != null && miles > 0) ? miles : TRUCK_MILES_ESTIMATE) : 0;
+let how;
+if(lane){
+how = "Lane rate (" + (match.destLoc ? "destination city" : "destination ZIP") + (perMi ? ", per mile" : ", flat") + ") from MRSX, equipment " + _escHtml(match.equip) + ".";
+}else{
+how = "Catch-all " + (match.origLoc ? "(mill to state)" : match.origStateField ? "(state)" : "(US-wide)") + ": " + (perMi ? fmt(Number(match.rate)||0, currency) + "/mi \u00d7 miles" : "flat") + (minC > 0 ? ", minimum " + fmt(minC, currency) + (perMi && lhRaw > 0 && lhRaw < minC ? " (applied)" : "") : "") + ", equipment " + _escHtml(match.equip) + ".";
+}
+const fuelTxt = (fuelPerMile != null && fuelMiles != null)
+? "Fuel is an estimate: truck DOE method, " + fmt(fuelPerMile, currency) + "/mi \u00d7 " + fuelMiles + " mi (" + fscSourceLabel(match.currency || "USD") + "). Actual intermodal fuel, drayage and accessorials are billed separately and are not in this total."
+: "Fuel can't be priced (no Google miles or DOE price): total is linehaul only. Drayage and accessorials are not included.";
+let bench = "";
+const b = IM_BENCH[oKey + "|" + dKey];
+if(b){
+const perMile = b[7] ? " ($" + (b[2]/b[7]).toFixed(2) + "/mi)" : "";
+bench = '<div class="im-bench" style="margin-top:6px;font-size:12px;color:#334155;background:#f1f5f9;border-radius:6px;padding:8px 10px;line-height:1.5;"><strong>Benchmark \u2013 ' + _escHtml(IM_BENCH_SRC) + ' (' + b[0] + ' loads):</strong> avg linehaul $' + Math.round(b[1]).toLocaleString() + ' \u00b7 fuel $' + Math.round(b[2]).toLocaleString() + perMile + ' \u00b7 drayage/accessorials $' + Math.round(b[3]).toLocaleString() + ' \u00b7 <strong>all-in avg $' + Math.round(b[4]).toLocaleString() + '</strong> (range $' + Math.round(b[5]).toLocaleString() + '\u2013$' + Math.round(b[6]).toLocaleString() + ', ' + b[7].toLocaleString() + ' mi)</div>';
+}
+return '<div class="im-note" style="margin-top:10px;font-size:12px;color:var(--text-muted);line-height:1.5;">\ud83d\udce6 <strong>Intermodal.</strong> ' + how + ' ' + fuelTxt + '</div>' + bench;
+}
+
 function displayResults(match, miles){
 currentMatch = match;
 currentCompareMatches = null;
@@ -2861,7 +2943,9 @@ const content = document.getElementById("resultsContent");
 if(!match){
 badge.innerHTML = '<span class="match-badge match-none">No Match Found</span>';
 rateTypeBadge.textContent = "";
-content.innerHTML = '<div class="no-results">No rate found for this origin/destination with the current filters.</div>';
+content.innerHTML = SELECTED_MODE === "INTERMODAL"
+? '<div class="no-results"><strong>No intermodal rate for this lane.</strong><br>Container (53CN000 / 40CN000HV) rates are only on file for the origins listed in Intermodal mode, to destinations 401+ miles away (or within 50 miles for the 40\u2032 drayage rate). Try Truck or Rail mode, or pick another origin/destination.</div>'
+: '<div class="no-results">No rate found for this origin/destination with the current filters.</div>';
 msfPrepare(null);
 const _qcp = document.getElementById("quoteCurPanel"); if(_qcp) _qcp.hidden = true;
 return;
@@ -2874,6 +2958,7 @@ badge.innerHTML = quality==="exact"
 : '<span class="match-badge match-none">~ Estimated</span>';
 const isMI = truckHasPerMileRate(match);
 const isRail = match.mode === "RAIL";
+const isIM = match.mode === "INTERMODAL";
 const isBTrain = match.mode === "TRUCK" && isBTrainEquip(match.equip);
 // B-Train is a flat, all-in lane rate just like rail (no separate fuel line).
 const isAllIn = isRail || isBTrain || Boolean(match.customer);
@@ -2918,7 +3003,7 @@ const fuelNote = isAllIn ? "" : (!fuelMissing
 // Rate Per Mile is shown ALL-IN, per user: Total Freight (avg + fuel) / miles.
 const rpmMiles = isMI ? milesActual : miles;
 const gpAllInRPM = (rpmMiles && rpmMiles > 0) ? (gpAvg + (gpFuel || 0)) / rpmMiles : null;
-window._matchData = { type:"single", isMI, isRail: isAllIn, gpRate, minCharge, currency, nativeCur, gpAvg, gpFuel, derivedRPM, rpmMiles, fuelMissing, miles };
+window._matchData = { type:"single", isIM, isMI, isRail: isAllIn, gpRate, minCharge, currency, nativeCur, gpAvg, gpFuel, derivedRPM, rpmMiles, fuelMissing, miles };
 const milesNote = milesFailed
 ? ' <span style="font-size:11px;color:#d97706;font-style:italic;">(Google miles unavailable — using estimate)</span>'
 : (isMI && miles!=null)
@@ -2958,7 +3043,7 @@ ${isAllIn ?`
 </tr>
 `}
 <tr>
-<td>${isAllIn ?"Total Rate Per Load" : "Avg Rate Per Load"}</td>
+<td>${isAllIn ?"Total Rate Per Load" : (isIM ? "Linehaul Per Load" : "Avg Rate Per Load")}</td>
 <td class="mono" id="gpAvgCell">${fmt(gpAvg,currency)}<span class="currency-badge">${currency}</span></td>
 <td class="mono" id="adjAvgCell">${fmt(0,currency)}</td>
 <td class="mono diff-zero" id="diffAvg">—</td>
@@ -2972,9 +3057,10 @@ ${isAllIn ?`
 <td class="mono diff-zero" id="totalDiff">—</td>
 </tr>
 </tfoot>
-</table>`;
+</table>${isIM ? imNoteHTML(match, miles, fuelPerMile, fuelMiles, currency) : ""}`;
 document.getElementById("pctAdj").value = 0;
-msfPrepare({ kind:"truck", originFac:(window._lastQuery && window._lastQuery.originFac) || document.getElementById("originFacility")?.value, truckEquip:match.equip });
+if(isIM) msfPrepare(null);   // plywood $/MSF uses truck loads; container loads are not in the loading tables
+else msfPrepare({ kind:"truck", originFac:(window._lastQuery && window._lastQuery.originFac) || document.getElementById("originFacility")?.value, truckEquip:match.equip });
 recalc();
 }
 
@@ -3109,7 +3195,7 @@ const factor = 1 + pct/100;
 // Only show the Adjust Rate + % Difference columns once a real adjustment exists
 const _tbl = document.getElementById("rateTable");
 if(_tbl) _tbl.classList.toggle("no-adjust", pct === 0);
-const { isMI, isRail, gpRate, minCharge, currency, gpAvg, gpFuel, derivedRPM, rpmMiles, fuelMissing } = data;
+const { isIM, isMI, isRail, gpRate, minCharge, currency, gpAvg, gpFuel, derivedRPM, rpmMiles, fuelMissing } = data;
 
 const adjAvg = Math.max(gpAvg * factor, minCharge);
 // % Adjustment applies to linehaul only - fuel stays at the DOE amount.
@@ -3148,9 +3234,14 @@ const avgPct = gpAvg > 0 ? ((adjAvg - gpAvg)/gpAvg)*100 : 0;
 setCell("diffAvg", fmtPct(avgPct), pctClass(avgPct));
 
 // $/MSF 3/8 basis = total / (surface sqft × factor) x 1000 (right side of the total cell).
+if(isIM){
+setCell("totalGP", `<div class="tot-flex"><span>${fmt(gpTotal,currency)}<span class="currency-badge">${currency}</span></span></div>`);
+setCell("totalAdj", `${fmt(adjTotal,currency)}<span class="currency-badge">${currency}</span>`);
+}else{
 setCell("totalGP", `<div class="tot-flex"><span>${fmt(gpTotal,currency)}<span class="currency-badge">${currency}</span></span>${msfValHTML(gpTotal, "truck", currency, true)}</div>`);
 const _adjMsf = msfValue(adjTotal, "truck");
 setCell("totalAdj", `${fmt(adjTotal,currency)}<span class="currency-badge">${currency}</span><span class="msf-mini">${_adjMsf != null ? fmt(_adjMsf,currency) : "—"} /MSF 3/8</span>`);
+}
 setCell("totalDiff", fmtPct(totalPct), pctClass(totalPct));
 window._lastRailTotal = adjTotal;
 }

@@ -3,6 +3,7 @@
   "max_drop_pct": {
     "TRUCK": 1.0,
     "RAIL": 0.15,
+    "INTERMODAL": 25.0,
     "CUSTOMER": 5.0,
     "ECA": 1.0
   },
@@ -31,7 +32,7 @@
   "rate_tables": {
     "rates": {
       "min_columns": 16,
-      "allowed_modes": ["TRUCK", "RAIL"],
+      "allowed_modes": ["TRUCK", "RAIL", "INTERMODAL"],
       "allowed_uom": ["MI", "FC"],
       "require_nonblank": ["mode", "uom", "currency", "equip"],
       "require_one_positive": ["rate", "flat"]

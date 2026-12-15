@@ -88,6 +88,39 @@
       "currency": "CAD",
       "expected_flat": 23360.45,
       "note": "Intra-Canada B-train lane."
+    },
+    {
+      "name": "Camden TX to Beaumont CA intermodal",
+      "mode": "INTERMODAL",
+      "origin": "CAMDEN,TX,US",
+      "destination": "BEAUMONT,CA,US",
+      "equip": "53CN000",
+      "customer": "",
+      "currency": "USD",
+      "expected_flat": 2568.24,
+      "note": "53' container, MRSX 53CN000 (Lowe's IM lane)."
+    },
+    {
+      "name": "Madison GA to Beaumont CA intermodal",
+      "mode": "INTERMODAL",
+      "origin": "MADISON,GA,US",
+      "destination": "BEAUMONT,CA,US",
+      "equip": "53CN000",
+      "customer": "",
+      "currency": "USD",
+      "expected_flat": 2985.0,
+      "note": "53' container, MRSX 53CN000."
+    },
+    {
+      "name": "Cayuga IN to Tacoma WA intermodal",
+      "mode": "INTERMODAL",
+      "origin": "CAYUGA,IN,US",
+      "destination": "TACOMA,WA,US",
+      "equip": "53CN000",
+      "customer": "",
+      "currency": "USD",
+      "expected_flat": 2551.65,
+      "note": "53' container, MRSX 53CN000 city rate (zip 98421 is 2646.16)."
     }
   ]
 }
