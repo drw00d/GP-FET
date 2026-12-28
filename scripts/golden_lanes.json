@@ -57,15 +57,15 @@
       "note": "Standard US van lane."
     },
     {
-      "name": "Earlton ON to Altamont NY truck",
+      "name": "Earlton ON to Buffalo NY truck",
       "mode": "TRUCK",
       "origin": "EARLTON,ON,CA",
-      "destination": "ALTAMONT,NY,US",
+      "destination": "BUFFALO,NY,US",
       "equip": "48FT000",
       "customer": "",
       "currency": "CAD",
-      "expected_flat": 2143.36,
-      "note": "Cross-border truck lane priced in CAD."
+      "expected_flat": 1886.32,
+      "note": "Cross-border truck lane priced in CAD. Replaces Earlton ON to Altamont NY, dropped from MRSX week 12/25/2026. Buffalo flat was unchanged at 1,886.32 CAD in both the 12/18 and 12/25 builds."
     },
     {
       "name": "Alcolu SC to Beaumont CA Lowe's truck",
